@@ -1,0 +1,1317 @@
+<!DOCTYPE html>
+<html lang="zh-TW">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Yiju Chen's Lo-Fi Music & Animation Generator</title>
+    
+    <!-- Google Fonts -->
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=Outfit:wght@300;400;500;700&family=Playfair+Display:ital,wght@1,500&display=swap" rel="stylesheet">
+    
+    <!-- Tone.js v14 CDN -->
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/tone/14.8.49/Tone.js"></script>
+
+    <style>
+        * {
+            box-sizing: border-box;
+            margin: 0;
+            padding: 0;
+        }
+
+        body, html {
+            width: 100vw;
+            height: 100vh;
+            overflow: hidden;
+            background-color: #05030d;
+            font-family: 'Outfit', sans-serif;
+            color: #ffffff;
+            user-select: none;
+        }
+
+        canvas {
+            display: block;
+            position: absolute;
+            top: 0;
+            left: 0;
+            width: 100%;
+            height: 100%;
+            z-index: 1;
+        }
+
+        /* Ambient Vignette Overlay */
+        .vignette {
+            position: absolute;
+            top: 0;
+            left: 0;
+            width: 100%;
+            height: 100%;
+            pointer-events: none;
+            background: radial-gradient(circle, transparent 50%, rgba(3, 2, 7, 0.7) 100%);
+            z-index: 2;
+        }
+
+        /* Title Logo */
+        .title-container {
+            position: absolute;
+            top: 30px;
+            left: 30px;
+            z-index: 10;
+            pointer-events: none;
+        }
+
+        .title-container h1 {
+            font-size: 22px;
+            font-weight: 500;
+            letter-spacing: 3px;
+            text-transform: uppercase;
+            color: rgba(255, 255, 255, 0.95);
+            text-shadow: 0 0 10px rgba(255, 20, 147, 0.3);
+        }
+
+        .title-container p {
+            font-family: 'Playfair Display', serif;
+            font-style: italic;
+            font-size: 14px;
+            color: rgba(255, 255, 255, 0.5);
+            margin-top: 4px;
+            letter-spacing: 1px;
+        }
+
+        /* Control Panel */
+        .ui-panel {
+            position: absolute;
+            bottom: 40px;
+            left: 50%;
+            transform: translateX(-50%);
+            z-index: 10;
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            gap: 16px;
+        }
+
+        /* Glassmorphic Progress Container */
+        .progress-box {
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            gap: 6px;
+            opacity: 0;
+            transform: translateY(10px);
+            transition: all 0.6s cubic-bezier(0.16, 1, 0.3, 1);
+            pointer-events: none;
+        }
+
+        .progress-box.active {
+            opacity: 1;
+            transform: translateY(0);
+        }
+
+        .status-text {
+            font-size: 11px;
+            text-transform: uppercase;
+            letter-spacing: 3px;
+            color: rgba(255, 255, 255, 0.6);
+            text-shadow: 0 0 12px rgba(255, 20, 147, 0.4);
+            font-weight: 500;
+        }
+
+        .progress-bar-bg {
+            width: 240px;
+            height: 4px;
+            background: rgba(255, 255, 255, 0.08);
+            border-radius: 20px;
+            overflow: hidden;
+            backdrop-filter: blur(5px);
+            border: 1px solid rgba(255, 255, 255, 0.05);
+        }
+
+        .progress-bar-fill {
+            width: 0%;
+            height: 100%;
+            background: linear-gradient(90deg, #ff2d55, #ff2a85, #b833ff);
+            box-shadow: 0 0 10px rgba(255, 45, 85, 0.8);
+            border-radius: 20px;
+            transition: width 0.1s linear;
+        }
+
+        /* Glassmorphic Buttons */
+        .controls {
+            display: flex;
+            gap: 20px;
+        }
+
+        .btn {
+            background: rgba(255, 255, 255, 0.06);
+            border: 1px solid rgba(255, 255, 255, 0.12);
+            color: rgba(255, 255, 255, 0.95);
+            padding: 14px 28px;
+            font-size: 15px;
+            font-weight: 500;
+            border-radius: 50px;
+            cursor: pointer;
+            backdrop-filter: blur(15px);
+            -webkit-backdrop-filter: blur(15px);
+            box-shadow: 0 8px 32px 0 rgba(0, 0, 0, 0.3);
+            transition: all 0.4s cubic-bezier(0.16, 1, 0.3, 1);
+            outline: none;
+            display: flex;
+            align-items: center;
+            gap: 8px;
+            letter-spacing: 1.5px;
+        }
+
+        .btn:hover {
+            background: rgba(255, 255, 255, 0.15);
+            border-color: rgba(255, 255, 255, 0.25);
+            transform: translateY(-3px);
+            box-shadow: 0 12px 35px 0 rgba(255, 20, 147, 0.25);
+            color: #ffffff;
+        }
+
+        .btn:active {
+            transform: translateY(1px);
+        }
+
+        .btn-generate {
+            position: relative;
+            overflow: hidden;
+        }
+
+        /* Button Glow Ring */
+        .btn-generate::before {
+            content: '';
+            position: absolute;
+            top: 0;
+            left: 0;
+            width: 100%;
+            height: 100%;
+            background: linear-gradient(90deg, transparent, rgba(255, 45, 85, 0.2), transparent);
+            transform: translateX(-100%);
+            transition: transform 0.6s ease;
+        }
+
+        .btn-generate:hover::before {
+            transform: translateX(100%);
+        }
+
+        .btn-stop {
+            background: rgba(255, 99, 132, 0.05);
+            border: 1px solid rgba(255, 99, 132, 0.15);
+            color: rgba(255, 99, 132, 0.9);
+        }
+
+        .btn-stop:hover {
+            background: rgba(255, 99, 132, 0.18);
+            border-color: rgba(255, 99, 132, 0.35);
+            box-shadow: 0 12px 35px 0 rgba(255, 99, 132, 0.3);
+            color: #ff6384;
+        }
+
+        /* Playing indicator */
+        .playing-indicator {
+            display: inline-block;
+            width: 8px;
+            height: 8px;
+            background-color: #ff2d55;
+            border-radius: 50%;
+            box-shadow: 0 0 8px #ff2d55;
+            margin-right: 4px;
+            animation: pulse 1.8s infinite;
+        }
+
+        @keyframes pulse {
+            0% {
+                transform: scale(0.9);
+                opacity: 0.6;
+            }
+            50% {
+                transform: scale(1.1);
+                opacity: 1;
+                box-shadow: 0 0 14px #ff2d55;
+            }
+            100% {
+                transform: scale(0.9);
+                opacity: 0.6;
+            }
+        }
+
+        /* Volume Controller */
+        .volume-container {
+            display: flex;
+            align-items: center;
+            gap: 12px;
+            background: rgba(255, 255, 255, 0.05);
+            border: 1px solid rgba(255, 255, 255, 0.12);
+            padding: 8px 16px;
+            border-radius: 30px;
+            backdrop-filter: blur(15px);
+            -webkit-backdrop-filter: blur(15px);
+            box-shadow: 0 8px 32px 0 rgba(0, 0, 0, 0.2);
+            width: 240px;
+            justify-content: space-between;
+            margin-bottom: 4px;
+            transition: all 0.4s ease;
+        }
+        
+        .volume-icon {
+            font-size: 14px;
+            color: rgba(255, 255, 255, 0.6);
+        }
+        
+        input[type=range] {
+            -webkit-appearance: none;
+            width: 100%;
+            background: transparent;
+        }
+        
+        input[type=range]:focus {
+            outline: none;
+        }
+        
+        input[type=range]::-webkit-slider-runnable-track {
+            width: 100%;
+            height: 3px;
+            cursor: pointer;
+            background: rgba(255, 255, 255, 0.2);
+            border-radius: 2px;
+        }
+        
+        input[type=range]::-webkit-slider-thumb {
+            height: 12px;
+            width: 12px;
+            border-radius: 50%;
+            background: #ff2d55;
+            cursor: pointer;
+            -webkit-appearance: none;
+            margin-top: -4.5px;
+            box-shadow: 0 0 8px rgba(255, 45, 85, 0.8);
+            transition: transform 0.1s ease;
+        }
+        
+        input[type=range]::-webkit-slider-thumb:hover {
+            transform: scale(1.3);
+        }
+    </style>
+</head>
+<body>
+
+    <div class="vignette"></div>
+
+    <div class="title-container">
+        <h1>Lo-Fi Chill City</h1>
+        <p>Generative Soundtrack & Animation</p>
+    </div>
+
+    <canvas id="visualCanvas"></canvas>
+
+    <div class="ui-panel">
+        <!-- Progress countdown -->
+        <div class="progress-box" id="progressBox">
+            <span class="status-text" id="statusLabel">Lofi Loop Playing...</span>
+            <div class="progress-bar-bg">
+                <div class="progress-bar-fill" id="progressBarFill"></div>
+            </div>
+        </div>
+
+        <!-- Volume Controller -->
+        <div class="volume-container">
+            <span class="volume-icon">🔈</span>
+            <input type="range" id="volumeSlider" min="0" max="1" step="0.01" value="0.5">
+            <span class="volume-icon">🔊</span>
+        </div>
+
+        <div class="controls">
+            <button class="btn btn-generate" id="btnPlay">
+                ✨ 產生 30 秒循環
+            </button>
+            <button class="btn btn-stop" id="btnStop">
+                ⏹ 停止
+            </button>
+        </div>
+    </div>
+
+    <script>
+        // --- CONSTANTS & CONFIGS ---
+        const BPM = 80;
+        const MEASURES = 10; // 10 measures loop = 30 seconds at 80 bpm
+
+        // Scale: A minor pentatonic/blues scale for melody
+        const MELODY_SCALE = ["A3", "C4", "D4", "E4", "G4", "A4", "C5", "D5", "E5", "G5", "A5"];
+
+        // Curated jazz chord progressions to keep the Lo-Fi aesthetic premium
+        const CHORD_LIBRARY = {
+            "Am9":   { pad: ["A3", "C4", "E4", "G4", "B4"], bass: "A2" },
+            "Dm9":   { pad: ["D3", "F4", "A4", "C5", "E5"], bass: "D2" },
+            "G69":   { pad: ["G3", "B3", "E4", "A4", "D5"], bass: "G2" },
+            "Cmaj9": { pad: ["C3", "E4", "G4", "B4", "D5"], bass: "C2" },
+            "Fmaj9": { pad: ["F3", "A3", "E4", "G4", "C5"], bass: "F2" },
+            "Bm7b5": { pad: ["B3", "D4", "F4", "A4"],      bass: "B2" },
+            "Em9":   { pad: ["E3", "G3", "B3", "D4", "F#4"], bass: "E2" }
+        };
+
+        const PROGRESSION_TEMPLATES = [
+            ["Am9", "Dm9", "G69", "Cmaj9", "Fmaj9"],
+            ["Fmaj9", "Em9", "Am9", "Dm9", "G69"],
+            ["Am9", "Fmaj9", "Cmaj9", "Bm7b5", "Em9"],
+            ["Dm9", "G69", "Cmaj9", "Fmaj9", "Bm7b5"],
+            ["Am9", "G69", "Fmaj9", "Bm7b5", "Em9"]
+        ];
+
+        // --- DOM ELEMENTS ---
+        const canvas = document.getElementById("visualCanvas");
+        const ctx = canvas.getContext("2d");
+        const btnPlay = document.getElementById("btnPlay");
+        const btnStop = document.getElementById("btnStop");
+        const progressBox = document.getElementById("progressBox");
+        const progressBarFill = document.getElementById("progressBarFill");
+        const statusLabel = document.getElementById("statusLabel");
+        const volumeSlider = document.getElementById("volumeSlider");
+
+        // --- STATE MANAGEMENT ---
+        let isPlaying = false;
+        let isAudioInitialized = false;
+        let animationFrameId = null;
+
+        // Visual system objects
+        let stars = [];
+        let buildings = [];
+        let rain = [];
+        let leaves = [];
+        let dust = [];
+        let clouds = [];
+        let tallestBuildingIdx = -1;
+
+        // Audio node references
+        let polySynth, bassSynth, melodySynth;
+        let kickSynth, snareThud, snareNoise, hatSynth;
+        let vinylNoise, vinylFilter, vinylVolume;
+        let crackleSynth, crackleFilter, crackleVolume;
+        let loFiFilter, mainDelay, mainReverb;
+        let repeatId = null;
+        let crackleRepeatId = null;
+
+        // Window size adjustment
+        function resizeCanvas() {
+            canvas.width = window.innerWidth;
+            canvas.height = window.innerHeight;
+            initVisualElements();
+        }
+        window.addEventListener("resize", resizeCanvas);
+
+        // --- VISUAL ELEMENTS INITIALIZATION ---
+        class Star {
+            constructor() {
+                this.x = Math.random() * canvas.width;
+                this.y = Math.random() * (canvas.height * 0.65);
+                this.size = Math.random() * 1.5 + 0.5;
+                this.baseAlpha = Math.random() * 0.5 + 0.3;
+                this.twinkleSpeed = Math.random() * 0.03 + 0.008;
+                this.phase = Math.random() * Math.PI * 2;
+            }
+            draw() {
+                // Twinkling animation via sine wave
+                let alpha = this.baseAlpha + Math.sin(Date.now() * this.twinkleSpeed + this.phase) * 0.25;
+                alpha = Math.max(0.1, Math.min(0.9, alpha));
+                ctx.fillStyle = `rgba(255, 255, 255, ${alpha})`;
+                ctx.beginPath();
+                ctx.arc(this.x, this.y, this.size, 0, Math.PI * 2);
+                ctx.fill();
+            }
+        }
+
+        class Cloud {
+            constructor() {
+                this.x = Math.random() * (canvas.width + 300) - 150;
+                this.y = Math.random() * (canvas.height * 0.4) + 50;
+                this.width = Math.random() * 180 + 120;
+                this.height = this.width * 0.25;
+                this.speed = Math.random() * 0.15 + 0.05;
+                this.alpha = Math.random() * 0.06 + 0.03;
+            }
+            update() {
+                if (isPlaying) {
+                    this.x += this.speed;
+                    if (this.x - this.width > canvas.width) {
+                        this.x = -this.width;
+                        this.y = Math.random() * (canvas.height * 0.4) + 50;
+                    }
+                }
+            }
+            draw() {
+                ctx.save();
+                let grad = ctx.createRadialGradient(this.x, this.y, 0, this.x, this.y, this.width * 0.6);
+                grad.addColorStop(0, `rgba(130, 80, 200, ${this.alpha})`);
+                grad.addColorStop(0.5, `rgba(90, 60, 180, ${this.alpha * 0.5})`);
+                grad.addColorStop(1, 'rgba(0, 0, 0, 0)');
+                ctx.fillStyle = grad;
+                ctx.beginPath();
+                ctx.ellipse(this.x, this.y, this.width, this.height, 0, 0, Math.PI * 2);
+                ctx.fill();
+                ctx.restore();
+            }
+        }
+
+        class Building {
+            constructor(x, width, height, layer) {
+                this.x = x;
+                this.width = width;
+                this.height = height;
+                this.layer = layer; // 0: background, 1: midground, 2: foreground
+                this.windows = [];
+                
+                // Color setting based on parallax layer depth
+                if (layer === 0) {
+                    this.color = '#0c0722'; // Distant dark purple
+                } else if (layer === 1) {
+                    this.color = '#070417'; // Midground darker purple-blue
+                } else {
+                    this.color = '#04020a'; // Foreground solid silhouette
+                }
+
+                this.initWindows();
+            }
+
+            initWindows() {
+                let paddingX = 12;
+                let paddingTop = 25;
+                let winW = 4;
+                let winH = 7;
+                
+                if (this.layer === 0) {
+                    winW = 2; winH = 4; paddingX = 6;
+                } else if (this.layer === 1) {
+                    winW = 3; winH = 6; paddingX = 9;
+                }
+
+                let cols = Math.floor((this.width - paddingX * 2) / (winW * 2.5));
+                let rows = Math.floor((this.height - paddingTop - 15) / (winH * 2.3));
+
+                if (cols > 0 && rows > 0) {
+                    let actualPadX = (this.width - (cols * winW + (cols - 1) * winW * 1.5)) / 2;
+                    for (let r = 0; r < rows; r++) {
+                        for (let c = 0; c < cols; c++) {
+                            // 20% chance window is active
+                            if (Math.random() < 0.2) {
+                                this.windows.push({
+                                    x: actualPadX + c * winW * 2.5,
+                                    y: paddingTop + r * winH * 2.3,
+                                    w: winW,
+                                    h: winH,
+                                    hue: Math.random() < 0.15 ? 195 : 42, // Warm cream (42) or rare light cyan (195)
+                                    phase: Math.random() * Math.PI * 2,
+                                    speed: Math.random() * 0.02 + 0.004,
+                                    maxAlpha: Math.random() * 0.45 + 0.25
+                                });
+                            }
+                        }
+                    }
+                }
+            }
+
+            draw() {
+                let drawY = canvas.height - this.height;
+                ctx.fillStyle = this.color;
+                ctx.fillRect(this.x, drawY, this.width, this.height);
+
+                // Draw breathing windows
+                ctx.save();
+                for (let win of this.windows) {
+                    let currentAlpha;
+                    if (isPlaying) {
+                        // Independent sine wave pulse/breath
+                        currentAlpha = 0.12 + Math.sin(Date.now() * win.speed + win.phase) * 0.28;
+                        currentAlpha *= (win.maxAlpha / 0.4);
+                        currentAlpha = Math.max(0.04, Math.min(win.maxAlpha, currentAlpha));
+                    } else {
+                        currentAlpha = win.maxAlpha * 0.4; // dim static state
+                    }
+
+                    ctx.fillStyle = `hsla(${win.hue}, 95%, 78%, ${currentAlpha})`;
+                    
+                    // Give brighter lights a small soft glow in mid/foreground
+                    if (currentAlpha > 0.35 && this.layer > 0) {
+                        ctx.shadowColor = `hsla(${win.hue}, 95%, 78%, 0.8)`;
+                        ctx.shadowBlur = 4;
+                    } else {
+                        ctx.shadowBlur = 0;
+                    }
+
+                    ctx.fillRect(this.x + win.x, drawY + win.y, win.w, win.h);
+                }
+                ctx.restore();
+            }
+        }
+
+        class RainDrop {
+            constructor() {
+                this.reset();
+                this.y = Math.random() * canvas.height; // scatter initially
+            }
+            reset() {
+                this.x = Math.random() * (canvas.width + 100);
+                this.y = -20;
+                this.speed = Math.random() * 7 + 10;
+                this.length = Math.random() * 15 + 15;
+                this.alpha = Math.random() * 0.15 + 0.06;
+                this.width = Math.random() * 0.8 + 0.4;
+            }
+            update() {
+                if (isPlaying) {
+                    this.y += this.speed;
+                    this.x -= 1.8; // wind effect (diagonal fall)
+                    if (this.y > canvas.height || this.x < -20) {
+                        this.reset();
+                    }
+                }
+            }
+            draw() {
+                ctx.strokeStyle = `rgba(174, 185, 255, ${this.alpha})`;
+                ctx.lineWidth = this.width;
+                ctx.beginPath();
+                ctx.moveTo(this.x, this.y);
+                ctx.lineTo(this.x - 2, this.y + this.length);
+                ctx.stroke();
+            }
+        }
+
+        class Leaf {
+            constructor() {
+                this.reset();
+                this.y = Math.random() * canvas.height;
+            }
+            reset() {
+                this.x = Math.random() * (canvas.width + 100);
+                this.y = -15;
+                this.sizeX = Math.random() * 5 + 4;
+                this.sizeY = this.sizeX * 0.6;
+                this.speedY = Math.random() * 0.8 + 0.6;
+                this.speedX = -(Math.random() * 0.5 + 0.8);
+                this.rotation = Math.random() * Math.PI * 2;
+                this.rotSpeed = (Math.random() * 0.02 + 0.01) * (Math.random() < 0.5 ? 1 : -1);
+                
+                // Classic autumn leaf tones (warm amber, rusted red, golden yellow)
+                let hue = Math.floor(Math.random() * 25) + 12; // 12-37
+                let sat = Math.floor(Math.random() * 20) + 70; // 70-90
+                let light = Math.floor(Math.random() * 15) + 45; // 45-60
+                this.color = `hsla(${hue}, ${sat}%, ${light}%, ${Math.random() * 0.25 + 0.45})`;
+                this.swingPhase = Math.random() * Math.PI * 2;
+                this.swingSpeed = Math.random() * 0.015 + 0.008;
+            }
+            update() {
+                if (isPlaying) {
+                    this.y += this.speedY;
+                    this.rotation += this.rotSpeed;
+                    this.swingPhase += this.swingSpeed;
+                    // drifting side to side + general wind
+                    this.x += this.speedX + Math.sin(this.swingPhase) * 0.6;
+
+                    if (this.y > canvas.height + 20 || this.x < -20) {
+                        this.reset();
+                    }
+                }
+            }
+            draw() {
+                ctx.save();
+                ctx.translate(this.x, this.y);
+                ctx.rotate(this.rotation);
+                ctx.fillStyle = this.color;
+                
+                // Draw leaf shape
+                ctx.beginPath();
+                ctx.ellipse(0, 0, this.sizeX, this.sizeY, 0, 0, Math.PI * 2);
+                ctx.fill();
+
+                // Leaf stem
+                ctx.strokeStyle = 'rgba(0, 0, 0, 0.15)';
+                ctx.lineWidth = 1;
+                ctx.beginPath();
+                ctx.moveTo(-this.sizeX, 0);
+                ctx.lineTo(this.sizeX + 3, 0);
+                ctx.stroke();
+                
+                ctx.restore();
+            }
+        }
+
+        class DustParticle {
+            constructor() {
+                this.reset();
+                this.y = Math.random() * canvas.height;
+            }
+            reset() {
+                this.x = Math.random() * canvas.width;
+                this.y = canvas.height + 10;
+                this.radius = Math.random() * 1.5 + 0.5;
+                this.speedY = -(Math.random() * 0.25 + 0.15); // float upwards
+                this.speedX = Math.random() * 0.2 - 0.1;
+                this.alpha = Math.random() * 0.5 + 0.2;
+                this.phase = Math.random() * Math.PI * 2;
+                this.freq = Math.random() * 0.02 + 0.005;
+            }
+            update() {
+                if (isPlaying) {
+                    this.y += this.speedY;
+                    this.phase += this.freq;
+                    this.x += this.speedX + Math.sin(this.phase) * 0.15;
+                    
+                    if (this.y < -10 || this.x < 0 || this.x > canvas.width) {
+                        this.reset();
+                    }
+                }
+            }
+            draw() {
+                let currentAlpha = this.alpha * (0.6 + Math.sin(this.phase) * 0.3);
+                ctx.fillStyle = `rgba(255, 230, 150, ${Math.max(0.1, currentAlpha)})`;
+                
+                // Neon glow
+                ctx.save();
+                ctx.shadowColor = 'rgba(255, 220, 100, 0.6)';
+                ctx.shadowBlur = 5;
+                ctx.beginPath();
+                ctx.arc(this.x, this.y, this.radius, 0, Math.PI * 2);
+                ctx.fill();
+                ctx.restore();
+            }
+        }
+
+        function initVisualElements() {
+            // Stars
+            stars = [];
+            for (let i = 0; i < 70; i++) stars.push(new Star());
+
+            // Clouds
+            clouds = [];
+            for (let i = 0; i < 5; i++) clouds.push(new Cloud());
+
+            // Buildings setup (3 Parallax Layers)
+            buildings = [];
+            tallestBuildingIdx = -1;
+            let currentTallestY = canvas.height;
+
+            // Background Layer
+            let bgW = 90;
+            let bgCount = Math.ceil(canvas.width / (bgW * 0.7)) + 1;
+            for (let i = 0; i < bgCount; i++) {
+                let w = bgW + Math.random() * 30;
+                let h = canvas.height * 0.3 + Math.random() * (canvas.height * 0.25);
+                let x = i * (bgW * 0.7) - w * 0.2;
+                buildings.push(new Building(x, w, h, 0));
+            }
+
+            // Midground Layer
+            let mgW = 120;
+            let mgCount = Math.ceil(canvas.width / (mgW * 0.7)) + 1;
+            for (let i = 0; i < mgCount; i++) {
+                let w = mgW + Math.random() * 40;
+                let h = canvas.height * 0.22 + Math.random() * (canvas.height * 0.22);
+                let x = i * (mgW * 0.7) - w * 0.2;
+                buildings.push(new Building(x, w, h, 1));
+            }
+
+            // Foreground Layer
+            let fgW = 160;
+            let fgCount = Math.ceil(canvas.width / (fgW * 0.65)) + 1;
+            
+            // We want to force a building near the center to be the tallest foreground building for the sign
+            let centerIdx = Math.floor(fgCount / 2);
+
+            for (let i = 0; i < fgCount; i++) {
+                let w = fgW + Math.random() * 40;
+                let h;
+                
+                if (i === centerIdx) {
+                    h = canvas.height * 0.45 + Math.random() * (canvas.height * 0.08); // guaranteed tall
+                } else {
+                    h = canvas.height * 0.15 + Math.random() * (canvas.height * 0.25);
+                }
+                
+                let x = i * (fgW * 0.65) - w * 0.25;
+                let b = new Building(x, w, h, 2);
+                buildings.push(b);
+
+                // Track tallest building index for placement of the Arthur Chen neon sign
+                if (b.layer === 2) {
+                    let bTopY = canvas.height - b.height;
+                    if (bTopY < currentTallestY) {
+                        currentTallestY = bTopY;
+                        tallestBuildingIdx = buildings.length - 1;
+                    }
+                }
+            }
+
+            // Rain
+            rain = [];
+            for (let i = 0; i < 90; i++) rain.push(new RainDrop());
+
+            // Leaves
+            leaves = [];
+            for (let i = 0; i < 18; i++) leaves.push(new Leaf());
+
+            // Dust
+            dust = [];
+            for (let i = 0; i < 35; i++) dust.push(new DustParticle());
+        }
+
+        // --- DRAW FUNCTIONS ---
+        function drawMoon() {
+            let moonX = canvas.width * 0.82;
+            let moonY = canvas.height * 0.2;
+            let radius = 40;
+
+            if (canvas.width < 600) {
+                moonX = canvas.width * 0.75;
+                moonY = canvas.height * 0.15;
+                radius = 28;
+            }
+
+            // 1. Draw glowing background aura
+            ctx.save();
+            let auraGrad = ctx.createRadialGradient(moonX, moonY, 0, moonX, moonY, radius * 2.2);
+            auraGrad.addColorStop(0, 'rgba(255, 253, 215, 0.25)');
+            auraGrad.addColorStop(0.5, 'rgba(255, 240, 200, 0.08)');
+            auraGrad.addColorStop(1, 'rgba(0, 0, 0, 0)');
+            ctx.fillStyle = auraGrad;
+            ctx.beginPath();
+            ctx.arc(moonX, moonY, radius * 2.2, 0, Math.PI * 2);
+            ctx.fill();
+            ctx.restore();
+
+            // 2. Draw full moon shape with a soft warm gradient inside
+            ctx.save();
+            ctx.shadowColor = 'rgba(255, 252, 220, 0.8)';
+            ctx.shadowBlur = 35;
+            
+            let moonGrad = ctx.createRadialGradient(moonX, moonY, radius * 0.1, moonX, moonY, radius);
+            moonGrad.addColorStop(0, 'rgba(255, 255, 245, 1.0)'); // white core
+            moonGrad.addColorStop(0.75, 'rgba(255, 252, 220, 0.95)'); // soft warm cream
+            moonGrad.addColorStop(1, 'rgba(255, 246, 190, 0.85)'); // atmospheric rim
+            
+            ctx.fillStyle = moonGrad;
+            ctx.beginPath();
+            ctx.arc(moonX, moonY, radius, 0, Math.PI * 2);
+            ctx.fill();
+            
+            ctx.restore();
+        }
+
+        function drawNeonSign() {
+            if (tallestBuildingIdx === -1) return;
+            
+            const b = buildings[tallestBuildingIdx];
+            const signX = b.x + b.width / 2;
+            const signY = canvas.height - b.height;
+
+            // Draw metal structural supports under neon sign
+            ctx.save();
+            ctx.strokeStyle = '#5e52a1'; // visible metallic indigo steel color
+            ctx.lineWidth = 3.5;
+            ctx.beginPath();
+            // Outer legs
+            ctx.moveTo(signX - 50, signY);
+            ctx.lineTo(signX - 40, signY - 15);
+            ctx.moveTo(signX + 50, signY);
+            ctx.lineTo(signX + 40, signY - 15);
+            // Inner legs
+            ctx.moveTo(signX - 20, signY);
+            ctx.lineTo(signX - 15, signY - 15);
+            ctx.moveTo(signX + 20, signY);
+            ctx.lineTo(signX + 15, signY - 15);
+            // Diagonal truss braces (making it look structurally solid and anchored)
+            ctx.moveTo(signX - 50, signY);
+            ctx.lineTo(signX - 15, signY - 15);
+            ctx.moveTo(signX + 50, signY);
+            ctx.lineTo(signX + 15, signY - 15);
+            ctx.stroke();
+
+            // Support frames
+            ctx.strokeStyle = '#070414';
+            ctx.lineWidth = 4;
+            ctx.strokeRect(signX - 70, signY - 45, 140, 30);
+            ctx.restore();
+
+            // Neon Glow Animation
+            ctx.save();
+            let signOpacity = 1.0;
+            
+            // Neon sign flicker mechanism
+            if (isPlaying) {
+                if (Math.random() < 0.02) {
+                    signOpacity = Math.random() < 0.35 ? 0.2 : 0.8;
+                } else if (Math.random() < 0.005) {
+                    signOpacity = 0.0; // momentary blackout
+                }
+            }
+
+            const label = "YIJU CHEN";
+            ctx.font = "bold 13px 'Outfit', sans-serif";
+            ctx.textAlign = 'center';
+            ctx.textBaseline = 'middle';
+            
+            // Neon pass 1: Deep wide pink glow shadow
+            ctx.shadowColor = `rgba(255, 45, 140, ${0.85 * signOpacity})`;
+            ctx.shadowBlur = 24;
+            ctx.fillStyle = `rgba(255, 45, 140, ${0.3 * signOpacity})`;
+            ctx.fillText(label, signX, signY - 30);
+
+            // Neon pass 2: Hot pink neon outline
+            ctx.shadowBlur = 12;
+            ctx.strokeStyle = `rgba(255, 20, 110, ${signOpacity})`;
+            ctx.lineWidth = 4;
+            ctx.strokeText(label, signX, signY - 30);
+
+            // Neon pass 3: Core white filament tube
+            ctx.shadowBlur = 2;
+            ctx.strokeStyle = `rgba(255, 245, 247, ${signOpacity})`;
+            ctx.lineWidth = 1.5;
+            ctx.strokeText(label, signX, signY - 30);
+            ctx.restore();
+        }
+
+        // --- CORE ANIMATION LOOP ---
+        function loop() {
+            // Draw background night sky gradient
+            let skyGrad = ctx.createLinearGradient(0, 0, 0, canvas.height);
+            skyGrad.addColorStop(0, '#030209'); // Midnight top dark
+            skyGrad.addColorStop(0.45, '#0a051d'); // Deep indigo middle
+            skyGrad.addColorStop(0.85, '#190e32'); // Purple sunset bottom glow
+            skyGrad.addColorStop(1, '#2c194a'); // Horizon violet glow
+            ctx.fillStyle = skyGrad;
+            ctx.fillRect(0, 0, canvas.width, canvas.height);
+
+            // Draw visual elements in layered layout
+            stars.forEach(star => star.draw());
+            
+            // Draw crescent moon
+            drawMoon();
+
+            // Clouds
+            clouds.forEach(cloud => {
+                cloud.update();
+                cloud.draw();
+            });
+
+            // Parallax buildings sorting (Background -> Midground -> Foreground)
+            for (let l = 0; l <= 2; l++) {
+                buildings.forEach(b => {
+                    if (b.layer === l) b.draw();
+                });
+            }
+
+            // Neon Sign sits on the tallest foreground building
+            drawNeonSign();
+
+            // Rain drops update & draw
+            rain.forEach(drop => {
+                drop.update();
+                drop.draw();
+            });
+
+            // Dust particle system
+            dust.forEach(d => {
+                d.update();
+                d.draw();
+            });
+
+            // Autumn leaves floating
+            leaves.forEach(l => {
+                l.update();
+                l.draw();
+            });
+
+            // Tone.js visual syncing (Progress Bar and Label)
+            if (isPlaying && isAudioInitialized) {
+                // Get progress within the loop (0 to 1)
+                let rawProgress = Tone.Transport.progress;
+                progressBarFill.style.width = `${rawProgress * 100}%`;
+                
+                let secondsLeft = Math.ceil(30 - (rawProgress * 30));
+                if (secondsLeft <= 0) secondsLeft = 30;
+                statusLabel.innerHTML = `<span class="playing-indicator"></span> 隨機音樂生成中 (${secondsLeft}s)...`;
+            }
+
+            animationFrameId = requestAnimationFrame(loop);
+        }
+
+        // --- AUDIO ENGINE: SYNTHS & SIGNAL CHAINS INITIALIZATION ---
+        async function initAudio() {
+            if (isAudioInitialized) return;
+
+            // 1. FX Signal Chain
+            // General Lofi Filter (warm lowpass to give vintage muffled quality, lowered frequency for a softer tone)
+            loFiFilter = new Tone.Filter({
+                frequency: 1100,
+                type: "lowpass",
+                Q: 0.65
+            }).toDestination();
+
+            // Dynamic wobble / flutter for tape-like vintage feel
+            const wobbleVibrato = new Tone.Vibrato({
+                frequency: 3.5,
+                depth: 0.12
+            }).connect(loFiFilter);
+
+            mainDelay = new Tone.PingPongDelay({
+                delayTime: "4n.",
+                feedback: 0.28,
+                wet: 0.25
+            }).connect(loFiFilter);
+
+            mainReverb = new Tone.Reverb({
+                roomSize: 0.85,
+                decay: 2.5,
+                wet: 0.35
+            }).connect(loFiFilter);
+
+            // 2. Chords PolySynth Setup (Subtle, warm, vintage pads with longer release)
+            polySynth = new Tone.PolySynth(Tone.Synth, {
+                oscillator: { type: "triangle" },
+                envelope: {
+                    attack: 1.6,
+                    decay: 1.2,
+                    sustain: 0.85,
+                    release: 3.0
+                }
+            });
+            polySynth.connect(wobbleVibrato); // route through cassette wobble vibrato
+
+            // 3. Sub Bass MonoSynth Setup (Deep, clean bass thumping in background)
+            bassSynth = new Tone.MonoSynth({
+                oscillator: { type: "sine" },
+                filter: { Q: 0.5, type: "lowpass", frequency: 120 },
+                envelope: {
+                    attack: 0.15,
+                    decay: 0.4,
+                    sustain: 0.8,
+                    release: 1.2
+                },
+                filterEnvelope: {
+                    attack: 0.08,
+                    decay: 0.3,
+                    sustain: 0.5,
+                    release: 1.0,
+                    baseFrequency: 80,
+                    octaves: 1.6
+                }
+            }).toDestination(); // bass bypasses reverb for clean low end
+
+            // 4. Lead Melody Synth Setup (Cozy, glassy whistle lead with slower attack for softer entry)
+            melodySynth = new Tone.Synth({
+                oscillator: { type: "sine" },
+                envelope: {
+                    attack: 0.45,
+                    decay: 0.5,
+                    sustain: 0.65,
+                    release: 2.0
+                }
+            });
+            melodySynth.chain(mainDelay, mainReverb); // route through rich space reverb & delay
+
+            // 5. Lo-Fi Drums Setup
+            // Kick Membrane Synth
+            kickSynth = new Tone.MembraneSynth({
+                envelope: {
+                    attack: 0.002,
+                    decay: 0.32,
+                    sustain: 0,
+                    release: 0.15
+                }
+            }).connect(loFiFilter);
+
+            // Hybrid Snare (Membrane click + Pink Noise tail)
+            snareThud = new Tone.MembraneSynth({
+                envelope: {
+                    attack: 0.005,
+                    decay: 0.12,
+                    sustain: 0,
+                    release: 0.08
+                }
+            }).connect(loFiFilter);
+
+            snareNoise = new Tone.NoiseSynth({
+                noise: { type: "pink" },
+                envelope: {
+                    attack: 0.005,
+                    decay: 0.09,
+                    sustain: 0,
+                    release: 0.08
+                }
+            });
+            const snareFilter = new Tone.Filter({
+                frequency: 1100,
+                type: "bandpass",
+                Q: 1
+            }).connect(loFiFilter);
+            snareNoise.connect(snareFilter);
+
+            // Hihat crisp dusty highpass noise (softer decay)
+            hatSynth = new Tone.NoiseSynth({
+                noise: { type: "white" },
+                envelope: {
+                    attack: 0.001,
+                    decay: 0.02,
+                    sustain: 0,
+                    release: 0.015
+                }
+            });
+            const hatFilter = new Tone.Filter({
+                frequency: 7500,
+                type: "highpass"
+            }).connect(loFiFilter);
+            hatSynth.connect(hatFilter);
+
+            // 6. Vinyl Record Hum & Crackle Generators (Lower volumes for subtle texture)
+            // Vinyl background low brown noise
+            vinylNoise = new Tone.Noise("brown");
+            vinylFilter = new Tone.Filter({
+                frequency: 600,
+                type: "bandpass",
+                Q: 0.5
+            });
+            vinylVolume = new Tone.Volume(-35);
+            vinylNoise.chain(vinylFilter, vinylVolume, Tone.Destination);
+
+            // Vinyl crackle generator (Highpassed click spikes)
+            crackleSynth = new Tone.NoiseSynth({
+                noise: { type: "white" },
+                envelope: {
+                    attack: 0.001,
+                    decay: 0.002,
+                    sustain: 0,
+                    release: 0.002
+                }
+            });
+            crackleFilter = new Tone.Filter({
+                frequency: 8500,
+                type: "highpass"
+            });
+            crackleVolume = new Tone.Volume(-25);
+            crackleSynth.chain(crackleFilter, crackleVolume, Tone.Destination);
+
+            // Set initial volume based on the volume slider (safer default than full volume)
+            const initVol = parseFloat(volumeSlider.value);
+            if (initVol === 0) {
+                Tone.Destination.mute = true;
+            } else {
+                Tone.Destination.mute = false;
+                Tone.Destination.volume.value = Tone.gainToDb(initVol);
+            }
+
+            isAudioInitialized = true;
+        }
+
+        // --- MUSIC SCHEDULER (GENERATIVE 30S LOOPS) ---
+        function scheduleMusicLoop(time) {
+            // Select a random chord progression template
+            const template = PROGRESSION_TEMPLATES[Math.floor(Math.random() * PROGRESSION_TEMPLATES.length)];
+
+            // 1. Chords pad and Sub Bass (5 chords, each is 2 measures long = 8 beats)
+            for (let i = 0; i < 5; i++) {
+                let chordName = template[i];
+                let chord = CHORD_LIBRARY[chordName];
+                let chordOffset = Tone.Time(`${i * 2}:0:0`).toSeconds();
+                let playTime = time + chordOffset;
+
+                // Pad chord trigger (reduced volume/velocity for softness)
+                polySynth.triggerAttackRelease(chord.pad, "2m", playTime, 0.15);
+
+                // Sub bass trigger (warmer and softer)
+                bassSynth.triggerAttackRelease(chord.bass, "2n", playTime, 0.22);
+
+                // Occasional bass response on beat 3 of the second measure of the chord (i.e. beat 7)
+                if (Math.random() < 0.65) {
+                    let bassResponseOffset = Tone.Time(`${i * 2 + 1}:2:0`).toSeconds();
+                    bassSynth.triggerAttackRelease(chord.bass, "4n", time + bassResponseOffset, 0.15);
+                }
+            }
+
+            // 2. Lo-Fi Hip Hop Drum Beats (10 measures)
+            for (let m = 0; m < 10; m++) {
+                let mOffset = Tone.Time(`${m}:0:0`).toSeconds();
+                let beatStart = time + mOffset;
+
+                // Kick Drum on beat 1
+                kickSynth.triggerAttackRelease("C1", "8n", beatStart, 0.45);
+
+                // Snare Drum (Thud + Noise) on beat 2 and beat 4 (softer levels)
+                let snare1Time = beatStart + Tone.Time("0:1:0").toSeconds();
+                let snare2Time = beatStart + Tone.Time("0:3:0").toSeconds();
+                
+                snareThud.triggerAttackRelease("A1", "8n", snare1Time, 0.45);
+                snareNoise.triggerAttackRelease("8n", snare1Time, 0.15);
+                
+                snareThud.triggerAttackRelease("A1", "8n", snare2Time, 0.45);
+                snareNoise.triggerAttackRelease("8n", snare2Time, 0.15);
+
+                // Kick drum placement variations (Laidback swing rhythm)
+                let kickRhythmType = Math.random();
+                if (kickRhythmType < 0.4) {
+                    // Double kick on beat 3 + beat 3.75 (swung sixteenth note)
+                    let k2Time = beatStart + Tone.Time("0:2:0").toSeconds();
+                    let k3Time = beatStart + Tone.Time("0:2:3").toSeconds(); // beat 3, 4th sixteenth
+                    kickSynth.triggerAttackRelease("C1", "8n", k2Time, 0.35);
+                    kickSynth.triggerAttackRelease("C1", "8n", k3Time, 0.28);
+                } else if (kickRhythmType < 0.75) {
+                    // Syncopated kick on beat 2.75 (anticipates beat 3)
+                    let k2Time = beatStart + Tone.Time("0:1:3").toSeconds();
+                    kickSynth.triggerAttackRelease("C1", "8n", k2Time, 0.36);
+                } else {
+                    // Straight kick on beat 3
+                    let k2Time = beatStart + Tone.Time("0:2:0").toSeconds();
+                    kickSynth.triggerAttackRelease("C1", "8n", k2Time, 0.40);
+                }
+
+                // Hihat generation (8 hihats per measure, varying volume and swing - much softer)
+                for (let h = 0; h < 8; h++) {
+                    let hhTime = beatStart + Tone.Time(`0:0:${h * 2}`).toSeconds();
+                    let hhVelocity = (h % 2 === 0) ? 0.12 : 0.06;
+                    hhVelocity += Math.random() * 0.03 - 0.015;
+
+                    // Triplet roll
+                    if (h === 7 && Math.random() < 0.3) {
+                        for (let r = 0; r < 3; r++) {
+                            let rollTime = beatStart + Tone.Time("0:3:2").toSeconds() + (r * Tone.Time("16n").toSeconds() * 2 / 3);
+                            hatSynth.triggerAttackRelease("32n", rollTime, Math.random() * 0.05 + 0.02);
+                        }
+                    } else {
+                        // Swing adjustment: delay off-beat hihats slightly
+                        let finalHhTime = hhTime;
+                        if (h % 2 === 1) {
+                            finalHhTime += Tone.Time("16n").toSeconds() * 0.18; // Micro-timing offset
+                        }
+                        hatSynth.triggerAttackRelease("16n", finalHhTime, Math.max(0.01, hhVelocity));
+                    }
+                }
+            }
+
+            // 3. Ambient Chilled Lead Melody (Generative over 10 measures - softer)
+            let currentBeat = 0;
+            // Delay first beat of loop slightly to allow progression start to breathe
+            currentBeat = 1.0; 
+
+            while (currentBeat < 40) {
+                let mIndex = Math.floor(currentBeat / 4);
+                let bIndex = currentBeat % 4;
+
+                // 65% chance of scheduling a melody note on this beat
+                if (Math.random() < 0.65) {
+                    let note = MELODY_SCALE[Math.floor(Math.random() * MELODY_SCALE.length)];
+                    let durations = ["4n", "2n", "8n"];
+                    let dur = durations[Math.floor(Math.random() * durations.length)];
+                    let noteTime = time + Tone.Time(`${mIndex}:${bIndex}:0`).toSeconds();
+
+                    // Lead melody velocity (softer trigger levels)
+                    melodySynth.triggerAttackRelease(note, dur, noteTime, Math.random() * 0.06 + 0.14);
+
+                    // Skip steps depending on length of triggered note to avoid clutter
+                    if (dur === "8n") currentBeat += 0.5;
+                    else if (dur === "4n") currentBeat += 1.0;
+                    else currentBeat += 2.0;
+                } else {
+                    currentBeat += 1.0; // Rest note
+                }
+            }
+        }
+
+        // --- RUNNING STATE CONTROLS ---
+        async function startAudioEngine() {
+            await initAudio();
+
+            // Resume audio context
+            await Tone.start();
+            
+            // Set Tone.js transport parameters
+            Tone.Transport.bpm.value = BPM;
+            Tone.Transport.loop = true;
+            Tone.Transport.loopEnd = "10m"; // 10 measures loop duration
+
+            // Start brown noise vinyl backdrop
+            vinylNoise.start();
+
+            // Schedule periodic click crackles (simulating vinyl record crackling)
+            crackleRepeatId = Tone.Transport.scheduleRepeat((time) => {
+                if (Math.random() < 0.18) {
+                    let vel = Math.random() * 0.15 + 0.05;
+                    crackleSynth.triggerAttackRelease("16n", time, vel);
+                }
+            }, "16n");
+
+            // Generative scheduling: Schedule new music section at start of transport loop
+            // Since loop runs indefinitely, scheduleRepeat triggers scheduleMusicLoop precisely 
+            // every 10 measures (30 seconds) on the timeline, generating a fresh, seamless loop.
+            repeatId = Tone.Transport.scheduleRepeat((time) => {
+                scheduleMusicLoop(time);
+            }, "10m");
+
+            // Start playback
+            Tone.Transport.start();
+        }
+
+        function stopAudioEngine() {
+            if (!isAudioInitialized) return;
+            
+            // Stop sound generation
+            Tone.Transport.stop();
+            
+            // Clean up scheduled loops
+            if (repeatId !== null) {
+                Tone.Transport.clear(repeatId);
+                repeatId = null;
+            }
+            if (crackleRepeatId !== null) {
+                Tone.Transport.clear(crackleRepeatId);
+                crackleRepeatId = null;
+            }
+            
+            // Stop vinyl hum
+            if (vinylNoise) vinylNoise.stop();
+        }
+
+        // --- BUTTON HANDLERS ---
+        btnPlay.addEventListener("click", async () => {
+            if (isPlaying) {
+                // If clicked while playing, regenerate a loop instantly by resetting the Transport
+                stopAudioEngine();
+                await startAudioEngine();
+            } else {
+                // Initial Play State
+                isPlaying = true;
+                btnPlay.innerHTML = `<span class="playing-indicator"></span> 正在播放...`;
+                progressBox.classList.add("active");
+                
+                await startAudioEngine();
+            }
+        });
+
+        btnStop.addEventListener("click", () => {
+            if (isPlaying) {
+                isPlaying = false;
+                btnPlay.innerHTML = `✨ 產生 30 秒循環`;
+                progressBox.classList.remove("active");
+                progressBarFill.style.width = "0%";
+                
+                stopAudioEngine();
+            }
+        });
+
+        // Volume Slider input listener
+        volumeSlider.addEventListener("input", (e) => {
+            const val = parseFloat(e.target.value);
+            if (isAudioInitialized) {
+                if (val === 0) {
+                    Tone.Destination.mute = true;
+                } else {
+                    Tone.Destination.mute = false;
+                    Tone.Destination.volume.value = Tone.gainToDb(val);
+                }
+            }
+        });
+
+        // Initialize view
+        resizeCanvas();
+        loop(); // Start requestAnimationFrame loop (runs visual elements static when off, moving when on)
+    </script>
+</body>
+</html>
